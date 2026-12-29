@@ -1,0 +1,6 @@
+{
+  "name": "yoru-seki-log",
+  "private": true,
+  "type": "module",
+  "scripts": { "setup": "./setup.sh", "test": "node --test" }
+}

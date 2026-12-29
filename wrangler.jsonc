@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers の設定。main が更新されると `npx wrangler deploy` で public/ だけを公開する。
+  // name は Cloudflare 側の Worker 名と同じにしておく。
+  "name": "yoru-seki-log",
+  "compatibility_date": "2026-12-01",
+  // AIモデルなどはリポジトリに入れていないので、公開の直前に取得する
+  "build": { "command": "sh setup.sh" },
+  "assets": { "directory": "./public" }
+}

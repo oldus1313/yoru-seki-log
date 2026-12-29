@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>よる咳ログ</title>
+<meta name="claude:search" content="夜の録音から咳とくしゃみを見つけて数えるツール。iPhoneのボイスメモで録った音声ファイルを選ぶと、回数、1時間あたりの頻度、時間帯のグラフ、実際の音の切り抜きを表示する。濃い青緑の夜の画面に、咳の場所がサンゴ色で並ぶ。咳カウンター、咳の記録、睡眠録音の解析。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="home">
+    <svg id="scene" viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs><clipPath id="win"><rect x="430" y="36" width="250" height="196" rx="6"/></clipPath></defs>
+      <rect width="800" height="420" fill="#17343a"/>
+      <g clip-path="url(#win)">
+        <rect x="430" y="36" width="250" height="196" fill="#0a1a1e"/>
+        <circle cx="604" cy="112" r="50" fill="#f1ead9"/><circle cx="588" cy="100" r="50" fill="#0a1a1e" opacity=".16"/>
+        <path d="M430 206q60-34 120-12t130-16v60H430z" fill="#10272c"/>
+      </g>
+      <path d="M555 36v196M430 134h250" stroke="#2b535a" stroke-width="7"/><rect x="430" y="36" width="250" height="196" rx="6" fill="none" stroke="#2b535a" stroke-width="11"/><path d="M416 240h278" stroke="#3a6a72" stroke-width="12" stroke-linecap="round"/>
+      <rect y="372" width="800" height="48" fill="#0f2529"/>
+      <rect x="44" y="196" width="26" height="184" rx="8" fill="#2b535a"/>
+      <path d="M66 300h560q26 0 26 26v46H66z" fill="#c9bfa8"/><path d="M66 338h586v34H66z" fill="#a99f8a"/>
+      <path d="M76 262q4-30 44-30h78q36 0 36 32v38H76z" fill="#f1ead9"/><path d="M76 286h158v16H76z" fill="#d3c9b4"/>
+      <circle cx="186" cy="238" r="38" fill="#e9b999"/><path d="M148 238q-4-46 42-46 32 0 34 26-26-6-38 8-6 26-24 32-12-4-14-20z" fill="#33241f"/><path d="M204 238q6 5 12 0" stroke="#7a4a38" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="220" cy="254" rx="5" ry="6" fill="#7a3f34"/>
+      <path d="M200 312q14-52 92-54 74-24 158 0 118 4 180 44 22 14 22 42v28H200z" fill="#3f7f86"/><path d="M200 312q14-52 92-54l-18 114h-74z" fill="#5a9aa0"/><path d="M420 254q-30 60-10 118M540 276q-20 50-6 96" stroke="#2f656c" stroke-width="5" fill="none"/>
+      <g stroke="#ee6550" stroke-width="7" fill="none" stroke-linecap="round"><path d="M244 244q8 8 6 20"/><path d="M262 230q16 16 13 38"/><path d="M280 216q25 25 20 54"/></g>
+      <rect x="694" y="300" width="106" height="80" fill="#2b535a"/><rect x="684" y="290" width="116" height="14" rx="4" fill="#3a6a72"/>
+      <g transform="rotate(-9 742 268)"><rect x="718" y="222" width="46" height="72" rx="8" fill="#0a1a1e"/><rect x="722" y="228" width="38" height="60" rx="4" fill="#f1ead9"/><path d="M727 258h4M735 250v16M741 240v36M747 252v12M753 256v4" stroke="#ee6550" stroke-width="3.4" stroke-linecap="round"/></g>
+    </svg>
+    <div class="intro">
+      <h1>よる咳ログ</h1>
+      <p>ひと晩の録音を選ぶと、咳とくしゃみを見つけて数え、その音だけを切り出します。</p>
+      <label class="pick" id="drop"><input type="file" id="file" accept="audio/*,.m4a,.qta,.mp4,.mov,.wav,.mp3,.aac"><span>録音ファイルを選ぶ</span></label>
+      <button id="sample" class="plain">サンプルの音で試す（3分）</button>
+      <button id="back" class="plain" hidden>前の結果に戻る</button>
+      <p id="note" role="status"></p>
+      <p id="error" role="alert" hidden></p>
+      <p class="quiet">録音はこの端末の中だけで解析します。どこにも送信しません。</p>
+    </div>
+    <ol class="how">
+      <li><b>ボイスメモで録る</b>枕元に置いて録音を開始。充電しながらが安心です。</li>
+      <li><b>「ファイル」に保存する</b>録音を開いて共有メニューから「“ファイル”に保存」を選びます。</li>
+      <li><b>ここで選ぶ</b>上のボタンから、保存した録音を選びます。</li>
+    </ol>
+    <p class="quiet credit"><a href="https://github.com/oldus1313/yoru-seki-log">仕組み・精度・使っているソフトウェア（GitHub）</a></p>
+  </section>
+
+  <section id="busy" hidden>
+    <h2>音を聞いています</h2>
+    <p id="busyName"></p>
+    <div class="bar" role="progressbar" aria-labelledby="busyText" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
+    <p id="busyText" aria-live="polite"></p>
+    <p class="quiet">終わるまで、この画面を開いたままにしてください。</p>
+    <p id="awake"></p>
+    <button id="cancel" class="plain">やめる</button>
+  </section>
+
+  <section id="result" hidden>
+    <div class="head">
+      <p id="src"></p>
+      <h2 id="lead"></h2>
+      <dl id="facts"></dl>
+    </div>
+    <div class="night">
+      <h3 id="chartTitle"></h3>
+      <div id="chart"></div>
+      <div id="tip" hidden></div>
+      <label class="start">録音を始めた時刻<input type="datetime-local" id="start"></label>
+      <p class="quiet" id="startNote"></p>
+    </div>
+    <div class="sounds">
+      <h3>見つけた音</h3>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <p class="quiet" id="tabNote"></p>
+      <div class="acts" id="acts"><button id="playAll">続けて聞く</button><button id="save" class="plain">mp3で保存</button></div>
+      <p id="status" role="status"></p>
+      <ul id="list"></ul>
+      <button id="more" class="plain" hidden>もっと見る</button>
+    </div>
+    <div class="foot">
+      <button id="again" class="plain">別の録音を調べる</button>
+      <button id="erase" class="plain">この結果を端末から消す</button>
+      <p class="quiet">自動判定なので、聞き落としや間違いがあります。いびきや寝言、同じ部屋の人やペットの音を数えることもあるので、音を聞いて確かめてください。医療機器ではなく、診断には使えません。</p>
+    </div>
+  </section>
+</main>
+<audio id="player"></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>
