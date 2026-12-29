@@ -85,6 +85,7 @@ function progress(p, text) {
 }
 function show(id) {
   stopPlay();
+  if (id !== 'result' && R?.demo) { ({ R, nights } = before); undo = null; say(); if (R) render(); }   // 見本を閉じたら、元の結果と記録に戻す
   for (const s of ['home', 'busy', 'result']) $(s).hidden = s !== id;
   $('back').hidden = !R; $('note').textContent = '';
   // 推移は、最初の画面では案内の下、結果の画面ではグラフの下に置く
@@ -134,12 +135,12 @@ function render() {
 // ---------- 夜ごとの記録 ----------
 const LONG = 1800;                        // これより短い録音は、ひと晩の記録とみなさない
 const night = () => ({ id: R.id, start: R.start, duration: R.duration, bouts: R.bouts.filter(b => b.mark ? b.mark === 'yes' : b.sure).map(b => ({ t: b.t, kept: b.mark === 'yes', at: sureOf(b).map(c => c.t) })) });
-const why = () => !R || R.sample || R.dropped ? '' : R.duration < LONG ? '30分より短い録音は、推移に入れていません。' : R.start == null ? '録音を始めた時刻を入れると、この録音も推移に入ります。' : '';
+const why = () => !R || R.sample && !R.demo || R.dropped ? '' : R.duration < LONG ? '30分より短い録音は、推移に入れていません。' : R.start == null ? '録音を始めた時刻を入れると、この録音も推移に入ります。' : '';
 function trend() {
   const on = !$('result').hidden && R;
   drawTrend({ nights, trim, failed, now: on && R.start != null ? wakeDay(R) : null, why: on ? why() : '', drop: list => forget(list), restore });
 }
-const saveNights = list => { store('readwrite', s => { for (const n of list) s.put(n, 'night:' + n.id); return s.count(); }).then(() => { failed = false; }, () => { failed = true; trend(); }); };
+const saveNights = list => { if (!R?.demo) store('readwrite', s => { for (const n of list) s.put(n, 'night:' + n.id); return s.count(); }).then(() => { failed = false; }, () => { failed = true; trend(); }); };
 function remember() {
   if (R.sample || R.dropped || R.duration < LONG) return;
   nights = nights.filter(n => n.id !== R.id);
@@ -150,7 +151,7 @@ function remember() {
 function forget(list) {
   const ids = new Set(list.map(n => n.id)); nights = nights.filter(n => !ids.has(n.id));
   if (ids.has(R?.id)) R.dropped = true;   // 消したあとに「違う」などを押しても、勝手に戻さない
-  store('readwrite', s => { for (const id of ids) s.delete('night:' + id); return s.count(); }).catch(() => { nights.push(...list); say('消せませんでした。もう一度押してください。'); trend(); });
+  if (!R?.demo) store('readwrite', s => { for (const id of ids) s.delete('night:' + id); return s.count(); }).catch(() => { nights.push(...list); say('消せませんでした。もう一度押してください。'); trend(); });
   trend();
 }
 function restore(list) { nights.push(...list); if (list.some(n => n.id === R?.id)) R.dropped = false; saveNights(list); trend(); }
@@ -322,7 +323,19 @@ const store = (mode, f) => line = line.catch(() => {}).then(async () => {
   const d = await db();
   try { return await new Promise((ok, no) => { const t = d.transaction('s', mode), q = f(t.objectStore('s')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); }
 });
-const keep = () => { remember(); const copy = { ...R, bouts: R.bouts.map(({ li, ...b }) => b) }; store('readwrite', s => s.put(copy, 'last')).catch(() => {}); };  // 保存できなくても表示は続ける
+const keep = () => { if (R.demo) return; remember(); const copy = { ...R, bouts: R.bouts.map(({ li, ...b }) => b) }; store('readwrite', s => s.put(copy, 'last')).catch(() => {}); };  // 保存できなくても表示は続ける
+
+// ---------- テスト版の見本 (demo.js から使う) ----------
+let before = { R: null, nights: [] };
+export async function sample() {
+  const mine = before = { R, nights };
+  await runSample();
+  if (R === mine.R || $('result').hidden) return null;     // やめた、または失敗した
+  const r = R; R = mine.R;                                 // 自分の結果をサンプルで上書きしない
+  if (R) keep(); else store('readwrite', s => s.delete('last')).catch(() => {});
+  return r;
+}
+export function demo(r, list) { R = r; nights = [...list, night()]; tab = 'yes'; undo = null; render(); show('result'); }
 
 // ---------- 操作 ----------
 const take = f => f && analyze(f);
@@ -338,9 +351,12 @@ $('sample').onclick = runSample;
 $('cancel').onclick = () => { if (run) { run.stop = true; run.workers.forEach(w => w.end()); } show(R ? 'result' : 'home'); };
 $('again').onclick = () => show('home');
 $('erase').onclick = async () => {
-  const { id } = R;
-  try { await store('readwrite', s => { s.delete('night:' + id); return s.delete('last'); }); } catch { return $('status').textContent = '消せませんでした。もう一度押してください。'; }
-  nights = nights.filter(n => n.id !== id); R = null; undo = null; show('home'); $('note').textContent = '結果を端末から消しました。推移からも除いています。';
+  const { id, demo } = R;
+  if (!demo) {
+    try { await store('readwrite', s => { s.delete('night:' + id); return s.delete('last'); }); } catch { return $('status').textContent = '消せませんでした。もう一度押してください。'; }
+    nights = nights.filter(n => n.id !== id); R = null;
+  }
+  undo = null; show('home'); $('note').textContent = demo ? '' : '結果を端末から消しました。推移からも除いています。';
 };
 $('back').onclick = () => show('result');
 $('more').onclick = () => { shown += 40; renderList(); };

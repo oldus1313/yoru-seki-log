@@ -5,5 +5,7 @@
   "compatibility_date": "2026-12-01",
   // AIモデルなどはリポジトリに入れていないので、公開の直前に取得する
   "build": { "command": "sh setup.sh" },
-  "assets": { "directory": "./public" }
+  "assets": { "directory": "./public" },
+  // main 以外のブランチを、本番とは別のURLで試せるようにする（中身は空でよいが、項目そのものが必要）
+  "previews": {}
 }

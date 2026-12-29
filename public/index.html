@@ -2,15 +2,17 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>よる咳ログ</title>
+<title>よる咳ログ（テスト版）</title>
+<meta name="robots" content="noindex">
 <meta name="claude:search" content="夜の録音から咳とくしゃみを見つけて数えるツール。iPhoneのボイスメモで録った音声ファイルを選ぶと、回数、1時間あたりの頻度、時間帯のグラフ、実際の音の切り抜きを表示する。濃い青緑の夜の画面に、咳の場所がサンゴ色で並ぶ。咳カウンター、咳の記録、睡眠録音の解析。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="よる咳ログ">
+<meta name="apple-mobile-web-app-title" content="咳ログ テスト">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<p class="testbar"><b>テスト版</b>　いつもの「よる咳ログ」とは別に動きます。記録も混ざりません。</p>
 <main>
   <section id="home">
     <svg id="scene" viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -37,6 +39,7 @@
       <p>ひと晩の録音を選ぶと、咳とくしゃみを見つけて数え、その音だけを切り出します。</p>
       <label class="pick" id="drop"><input type="file" id="file" accept="audio/*,.m4a,.qta,.mp4,.mov,.wav,.mp3,.aac"><span>録音ファイルを選ぶ</span></label>
       <button id="sample" class="plain">サンプルの音で試す（3分）</button>
+      <button id="demo" class="plain">新しい表示を見本で見る（1週間分）</button>
       <button id="back" class="plain" hidden>前の結果に戻る</button>
       <p id="note" role="status"></p>
       <p id="error" role="alert" hidden></p>
@@ -108,5 +111,6 @@
 </main>
 <audio id="player"></audio>
 <script type="module" src="app.js"></script>
+<script type="module" src="demo.js"></script>
 </body>
 </html>
