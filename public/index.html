@@ -5,6 +5,8 @@
 <title>よる咳ログ</title>
 <meta name="claude:search" content="夜の録音から咳とくしゃみを見つけて数えるツール。iPhoneのボイスメモで録った音声ファイルを選ぶと、回数、1時間あたりの頻度、時間帯のグラフ、実際の音の切り抜きを表示する。濃い青緑の夜の画面に、咳の場所がサンゴ色で並ぶ。咳カウンター、咳の記録、睡眠録音の解析。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="よる咳ログ">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -60,17 +62,34 @@
 
   <section id="result" hidden>
     <div class="head">
-      <p id="src"></p>
+      <div class="src"><p id="src"></p><button id="name" class="plain"></button></div>
       <h2 id="lead"></h2>
       <dl id="facts"></dl>
     </div>
     <div class="night">
+      <div id="hours">
+        <h3 id="hoursTitle"></h3>
+        <p id="hoursText"></p>
+        <div id="hoursStrip"></div>
+      </div>
       <h3 id="chartTitle"></h3>
       <div id="chart"></div>
       <div id="tip" hidden></div>
       <label class="start">録音を始めた時刻<input type="datetime-local" id="start"></label>
       <p class="quiet" id="startNote"></p>
+      <fieldset class="trim"><legend>数えない時間</legend><label>最初の<select id="head"><option value="0">なし</option><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option><option value="20">20分</option><option value="30">30分</option></select></label><label>最後の<select id="tail"><option value="0">なし</option><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option><option value="20">20分</option><option value="30">30分</option></select></label></fieldset>
+      <p class="quiet" id="trimNote"></p>
     </div>
+    <section id="trend" hidden>
+      <h3>日ごとの推移</h3>
+      <div class="tabs" id="trendPick"></div>
+      <ol id="trendBars"></ol>
+      <div id="trendDay" hidden></div>
+      <p id="trendUndo" role="status"></p>
+      <p class="quiet" id="trendNote"></p>
+      <p class="quiet" id="trendKeep" hidden>Safariは、しばらく開かないサイトの記録を消すことがあります。共有メニューの「ホーム画面に追加」で作ったアイコンから使うと、残りやすくなります。Safariでの記録は引き継がれないので、切り替えるなら早めがおすすめです。</p>
+      <button id="trendClear" class="plain">推移の記録をすべて消す</button>
+    </section>
     <div class="sounds">
       <h3>見つけた音</h3>
       <div class="tabs" role="tablist" id="tabs"></div>

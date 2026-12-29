@@ -14,7 +14,7 @@ button:disabled { opacity: .45; cursor: default; }
 :focus-visible, .pick:focus-within span { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 #scene { display: block; width: 100%; height: clamp(200px, 56vw, 430px); }
-.intro, .how, #busy, .head, .night, .sounds, .foot { max-width: 860px; margin-inline: auto; padding: 28px 20px; }
+.intro, .how, #busy, .head, .night, #trend, .sounds, .foot { max-width: 860px; margin-inline: auto; padding: 28px 20px; }
 .intro { display: grid; gap: 16px; justify-items: start; }
 .intro > p:first-of-type { font-size: 18px; max-width: 32em; }
 .pick { position: relative; }
@@ -52,10 +52,51 @@ button:disabled { opacity: .45; cursor: default; }
 .start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 15px; }
 .start input { min-height: 44px; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 16px/1.4 inherit; font-family: inherit; }
 
+.src { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; }
+#name { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.trim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 8px 0 0; padding: 0; border: 0; font-size: 15px; }
+.trim legend { padding: 0 0 6px; }
+.trim label { display: inline-flex; align-items: center; gap: 8px; }
+.trim select { min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+#chart .off { fill: var(--bg); opacity: .75; }
+
+/* 1時間ごとの帯。濃いほど多い */
+#hours { display: grid; gap: 10px; padding-bottom: 18px; }
+.hours { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)); gap: 8px 2px; }
+.hours li { display: grid; justify-items: center; align-content: start; font-size: 13px; line-height: 1.5; color: var(--soft); white-space: nowrap; }
+.hours b { width: 100%; height: 46px; display: grid; place-items: center; border-radius: 4px; background: var(--bg); color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.hours small { font-size: 12px; line-height: 1.3; }
+.hours .l0 b { color: var(--soft); font-weight: 400; }
+.hours .l1 b { background: #463430; } .hours .l2 b { background: #683f39; } .hours .l3 b { background: #954b40; }
+.hours .l4 b { background: var(--hot); color: #1c0a06; }
+
+/* 日ごとの推移 */
+#trend { display: grid; gap: 14px; }
+#trendBars { list-style: none; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+#trendBars.many { gap: 2px; }
+#trendBars li { display: grid; align-items: end; }
+#trendBars button { display: block; width: 100%; min-height: 0; padding: 0; background: none; color: var(--ink); border-radius: 6px; }
+#trendBars .plot { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 168px; border-bottom: 1px solid var(--line); }
+#trendBars .plot i { display: block; flex: none; width: 100%; max-width: 44px; min-height: 2px; border-radius: 4px 4px 0 0; background: #954b40; }
+#trendBars .hot i { background: var(--hot); }
+#trendBars .val { height: 26px; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#trendBars .date { display: block; height: 28px; font-size: 13px; font-weight: 400; line-height: 28px; text-align: center; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#trendBars .hot .date { color: var(--ink); font-weight: 700; }
+#trendBars.many .date { width: 40px; margin-left: calc(50% - 20px); }
+#trendBars.many li:last-child .date { margin-left: calc(100% - 38px); text-align: right; }
+#trendBars .blank .val { color: var(--soft); font-weight: 400; }
+#trendDay { display: grid; gap: 10px; justify-items: start; padding: 16px; border-radius: 10px; background: var(--up); }
+#trendDay h4 { margin: 0; font-size: 18px; }
+#trendDay .hours { width: 100%; }
+#trendUndo { color: var(--soft); font-size: 14px; display: flex; gap: 12px; align-items: center; }
+#trendUndo:empty, #trendNote:empty, #hoursText:empty { display: none; }
+#trendUndo button { min-height: 44px; padding: 0 14px; font-size: 14px; }
+#trendClear { justify-self: start; }
+
 .sounds { display: grid; gap: 14px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabs button { min-height: 44px; padding: 6px 16px; background: var(--up); color: var(--ink); font-weight: 600; }
-.tabs button[aria-selected=true] { background: var(--ink); color: #14262a; }
+.tabs button[aria-selected=true], .tabs button[aria-pressed=true] { background: var(--ink); color: #14262a; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; }
 #status { min-height: 1.7em; color: var(--soft); font-size: 14px; display: flex; gap: 12px; align-items: center; }
 #status button { min-height: 44px; padding: 0 14px; font-size: 14px; }
