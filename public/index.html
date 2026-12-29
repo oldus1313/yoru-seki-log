@@ -5,7 +5,7 @@
 <title>よる咳ログ</title>
 <meta name="claude:search" content="夜の録音から咳とくしゃみを見つけて数えるツール。iPhoneのボイスメモで録った音声ファイルを選ぶと、回数、1時間あたりの頻度、時間帯のグラフ、実際の音の切り抜きを表示する。濃い青緑の夜の画面に、咳の場所がサンゴ色で並ぶ。咳カウンター、咳の記録、睡眠録音の解析。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js; worker-src 'self'; connect-src 'self' https://cloudflareinsights.com/cdn-cgi/rum; style-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -38,7 +38,7 @@
       <button id="back" class="plain" hidden>前の結果に戻る</button>
       <p id="note" role="status"></p>
       <p id="error" role="alert" hidden></p>
-      <p class="quiet">録音はこの端末の中だけで解析します。どこにも送信しません。</p>
+      <p class="quiet">録音はこの端末の中だけで解析します。どこにも送信しません。ページが開かれた回数などは、Cloudflareの計測機能（Cookieなし）で数えています。</p>
     </div>
     <ol class="how">
       <li><b>ボイスメモで録る</b>枕元に置いて録音を開始。充電しながらが安心です。</li>
@@ -89,5 +89,6 @@
 </main>
 <audio id="player"></audio>
 <script type="module" src="app.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6c5680f04dd04738a585ffd320ad3400"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
