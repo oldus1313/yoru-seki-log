@@ -1,9 +1,18 @@
 {
-  // Cloudflare Workers の設定。main が更新されると `npx wrangler deploy` で public/ だけを公開する。
+  // Cloudflare Workers の設定。main が更新されると `npx wrangler deploy` で公開する。
   // name は Cloudflare 側の Worker 名と同じにしておく。
   "name": "yoru-seki-log",
   "compatibility_date": "2026-12-01",
   // AIモデルなどはリポジトリに入れていないので、公開の直前に取得する
   "build": { "command": "sh setup.sh" },
-  "assets": { "directory": "./public" }
+  // 画面とプログラム。public/ の中身をそのまま配信する
+  "assets": { "directory": "./public" },
+  // 「この音を提供」で届いた音の受け取りと保存（/api/clips だけ）
+  "main": "server/index.js",
+  "durable_objects": { "bindings": [{ "name": "CLIPS", "class_name": "Clips" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clips"] }],
+  // だれが送ったかを残さないため、アクセスの記録（ログ）は取らない
+  "observability": { "enabled": false },
+  // main 以外のブランチは、本番とは別のURL・別の保存場所で試せる
+  "previews": { "durable_objects": { "bindings": [{ "name": "CLIPS", "class_name": "Clips" }] } }
 }

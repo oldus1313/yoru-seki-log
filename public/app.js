@@ -1,11 +1,23 @@
 import { openAudio } from './lib/media.js';
 import { SR, PARAMS, decide, bouts } from './lib/detect.js';
+import { el, svg, pad, span } from './lib/dom.js';
+import { wakeDay, short, range, inside } from './lib/nights.js';
+import { strip, busiest, drawTrend, say } from './trend.js';
+import { wav } from './lib/sound.js';
+import { offer, takeBack } from './give.js';
+import { tidy } from './lib/phrase.js';
 
 const $ = id => document.getElementById(id);
+tidy(document.querySelector('main'));
 const CORE = 60, EDGE = 1.6;              // 60秒ずつ解析し、つなぎ目は前後1.6秒重ねる
 let run = null;                           // 解析中の作業。やめるボタンで stop が立つ
 let R = null;                             // 表示中の結果
 let tab = 'yes', shown = 40, undo = null;
+let named = false;                        // ファイル名を見せているか。住所が入ることがあるので、開くたびに隠した状態から始める
+let giving = false;                       // 提供する音を選んでいる途中か。開くたびに「選んでいない」から始める
+let nights = [], failed = false;          // 夜ごとの記録（数字だけ）
+let trim = { head: 0, tail: 0 };          // 数えない時間（分）
+try { trim = { ...trim, ...JSON.parse(localStorage.getItem('yoru-seki-trim')) }; } catch {}
 
 // ---------- 解析 ----------
 function makeWorker() {
@@ -23,10 +35,10 @@ function makeWorker() {
   };
 }
 
-async function analyze(file, name) {
+async function analyze(file, sample = false) {
   const job = run = { stop: false, workers: [] };
   show('busy'); $('error').hidden = true;
-  $('busyName').textContent = name;
+  $('busyName').textContent = sample ? 'サンプル' : '録音データ';
   progress(0, '準備しています');
   let lock; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   // 画面を点けたままにできない環境では、自動ロックで止まることを伝える
@@ -58,8 +70,8 @@ async function analyze(file, name) {
       b.mark = null;
       if (i % 10 === 0) progress(0.95 + 0.05 * i / list.length, `音を切り出しています　${i + 1} / ${list.length}`);
     }
-    R = { name, duration: src.duration, start: src.created, startFrom: src.created ? 'file' : null, bouts: list };
-    tab = 'yes'; shown = 40; undo = null;
+    R = { id: `${src.created ?? file.lastModified}-${Math.round(src.duration)}`, name: file.name, sample, duration: src.duration, start: src.created, startFrom: src.created ? 'file' : null, bouts: list };
+    tab = 'yes'; shown = 40; undo = null; named = giving = false; say();
     keep(); render(); show('result');
   } catch (e) {
     if (job.stop) return;
@@ -76,14 +88,21 @@ function progress(p, text) {
   $('fill').style.width = p * 100 + '%'; $('busyText').textContent = text;
   document.querySelector('.bar').setAttribute('aria-valuenow', Math.round(p * 100));
 }
-function show(id) { stopPlay(); for (const s of ['home', 'busy', 'result']) $(s).hidden = s !== id; $('back').hidden = !R; $('note').textContent = ''; scrollTo(0, 0); if (id === 'result') draw(); }
+function show(id) {
+  stopPlay();
+  for (const s of ['home', 'busy', 'result']) $(s).hidden = s !== id;
+  $('back').hidden = !R; $('note').textContent = '';
+  // 推移は、最初の画面では案内の下、結果の画面ではグラフの下に置く
+  if (id !== 'busy') { document.querySelector(id === 'home' ? '.intro' : '.night').after($('trend')); trend(); }
+  scrollTo(0, 0); if (id === 'result') draw();
+}
 
 // ---------- 数え方と書式 ----------
-const state = b => b.mark ?? (b.sure ? 'yes' : 'maybe');
-const size = b => b.mark === 'yes' ? b.coughs.length : b.coughs.filter(c => c.sure).length || b.coughs.length;
+const cut = b => b.mark == null && !inside(b.t, range(R, trim));     // 数えない時間に入っている音
+const state = b => b.mark ?? (cut(b) ? 'no' : b.sure ? 'yes' : 'maybe');
+const sureOf = b => b.mark === 'yes' ? b.coughs : b.coughs.filter(c => c.sure);
+const size = b => sureOf(b).length || b.coughs.length;
 const pick = s => R.bouts.filter(b => state(b) === s);
-const pad = n => String(n).padStart(2, '0');
-const span = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}時間${m}分` : m ? `${m}分${s % 60 ? s % 60 + '秒' : ''}` : `${s}秒`; };
 const clock = (t, sec = true) => {
   if (R.start != null) { const d = new Date(R.start + t * 1000); return `${d.getHours()}:${pad(d.getMinutes())}${sec ? ':' + pad(d.getSeconds()) : ''}`; }
   const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60);
@@ -94,23 +113,52 @@ const clock = (t, sec = true) => {
 // ---------- 結果の表示 ----------
 function render() {
   const yes = pick('yes'), total = yes.reduce((a, b) => a + size(b), 0), sneezy = yes.reduce((a, b) => a + b.coughs.filter(c => c.sneezy).length, 0);
-  $('src').textContent = `${R.name}　${span(R.duration)}の録音`;
+  const [from, to] = range(R, trim), secs = to - from;
+  $('src').textContent = `${R.sample ? R.name : named ? R.name : `録音データ${R.start != null ? `（${short(wakeDay(R))}）` : ''}`}　${span(R.duration)}の録音`;
+  $('name').hidden = !!R.sample; $('name').textContent = named ? 'ファイル名を隠す' : 'ファイル名を表示';
   $('lead').textContent = total ? `咳・くしゃみは${total}回` : '咳・くしゃみは見つかりませんでした';
   const long = yes.reduce((m, b) => size(b) > size(m) ? b : m, yes[0]);
   const facts = total ? [
-    R.duration < 1800 ? ['1分あたり', (total / (R.duration / 60)).toFixed(1), '回'] : ['1時間あたり', (total / (R.duration / 3600)).toFixed(1), '回'],
+    R.duration < 1800 ? ['1分あたり', (total / (secs / 60)).toFixed(1), '回'] : ['1時間あたり', (total / (secs / 3600)).toFixed(1), '回'],
     ['出た場面', yes.length, '回'],
     ['いちばん続いた場面', size(long), `回（${clock(long.t, false)}）`],
     ['うち、くしゃみっぽい音', sneezy, '回'],
   ] : [];
   $('facts').replaceChildren(...facts.map(([k, v, u]) => { const d = el('div'), dd = el('dd', '', String(v)); dd.append(el('small', '', u)); d.append(el('dt', '', k), dd); return d; }));
   if (R.start != null) { const d = new Date(R.start); $('start').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; } else $('start').value = '';
-  $('startNote').textContent = R.startFrom === 'file' ? '録音ファイルに書かれていた日時です。違っていたら直してください。' : R.start == null ? '入れると、グラフと一覧が実際の時刻になります。今は録音開始からの経過時間です。' : '';
-  draw(); renderList();
+  $('startNote').textContent = R.startFrom === 'file' ? '録音ファイルに書かれていた日時です。違っていたら直してください。' : R.start == null ? `入れると、グラフと一覧が実際の時刻になります${R.sample ? '' : '。日ごとの推移にも加わります'}。今は録音開始からの経過時間です。` : '';
+  $('hours').hidden = !total || R.duration < 3600;
+  if (!$('hours').hidden) { const n = night(); $('hoursTitle').textContent = R.start != null ? '時間帯ごとの回数' : '録音開始からの1時間ごとの回数'; $('hoursText').textContent = busiest(n, trim); $('hoursStrip').replaceChildren(strip(n, trim)); }
+  for (const k of ['head', 'tail']) $(k).value = trim[k];
+  const wanted = trim.head + trim.tail > 0;
+  $('trimNote').textContent = !wanted ? '布団に入ってすぐの物音や、起きたあとの操作音が多いときに使います。その間の咳も数えなくなります。'
+    : secs === R.duration ? 'この録音は短いので、除かずに全部を数えています。' : 'グラフの暗い部分は数えていません。その間の音は「除いた音」にあり、「数える」で戻せます。';
+  draw(); renderList(); trend();
 }
 
-function el(tag, cls = '', text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-const svg = (tag, at, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; };
+// ---------- 夜ごとの記録 ----------
+const LONG = 1800;                        // これより短い録音は、ひと晩の記録とみなさない
+const night = () => ({ id: R.id, start: R.start, duration: R.duration, bouts: R.bouts.filter(b => b.mark ? b.mark === 'yes' : b.sure).map(b => ({ t: b.t, kept: b.mark === 'yes', at: sureOf(b).map(c => c.t) })) });
+const why = () => !R || R.sample || R.dropped ? '' : R.duration < LONG ? '30分より短い録音は、推移に入れていません。' : R.start == null ? '録音を始めた時刻を入れると、この録音も推移に入ります。' : '';
+function trend() {
+  const on = !$('result').hidden && R;
+  drawTrend({ nights, trim, failed, now: on && R.start != null ? wakeDay(R) : null, why: on ? why() : '', drop: list => forget(list), restore });
+}
+const saveNights = list => { store('readwrite', s => { for (const n of list) s.put(n, 'night:' + n.id); return s.count(); }).then(() => { failed = false; }, () => { failed = true; trend(); }); };
+function remember() {
+  if (R.sample || R.dropped || R.duration < LONG) return;
+  nights = nights.filter(n => n.id !== R.id);
+  if (R.start == null) return store('readwrite', s => s.delete('night:' + R.id)).catch(() => {});
+  const n = night(); nights.push(n); saveNights([n]);
+  navigator.storage?.persist?.().catch(() => {});
+}
+function forget(list) {
+  const ids = new Set(list.map(n => n.id)); nights = nights.filter(n => !ids.has(n.id));
+  if (ids.has(R?.id)) R.dropped = true;   // 消したあとに「違う」などを押しても、勝手に戻さない
+  store('readwrite', s => { for (const id of ids) s.delete('night:' + id); return s.count(); }).catch(() => { nights.push(...list); say('消せませんでした。もう一度押してください。'); trend(); });
+  trend();
+}
+function restore(list) { nights.push(...list); if (list.some(n => n.id === R?.id)) R.dropped = false; saveNights(list); trend(); }
 
 let hits = [];
 function draw() {
@@ -120,13 +168,15 @@ function draw() {
   // 時刻が分かっているときは、棒の区切りを「2:00〜2:30」のようにきりのよい時刻に合わせる
   const zero = R.start != null ? ((new Date(R.start).getHours() * 60 + new Date(R.start).getMinutes()) * 60 + new Date(R.start).getSeconds()) % step : 0;
   const n = Math.ceil((R.duration + zero) / step), bins = Array.from({ length: n }, () => 0);
-  for (const b of pick('yes')) for (const c of (b.mark === 'yes' ? b.coughs : b.coughs.filter(c => c.sure))) bins[Math.min(n - 1, Math.floor((c.t + zero) / step))]++;
+  for (const b of pick('yes')) for (const c of sureOf(b)) bins[Math.min(n - 1, Math.floor((c.t + zero) / step))]++;
   const max = Math.max(...bins), tick = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => max / s <= 4) ?? 1000, yTop = Math.max(tick, Math.ceil(max / tick) * tick);
   const X = t => L + (t + zero) / (n * step) * iw, Y = v => base - v / yTop * (base - top);
   const unit = step >= 60 ? `${step / 60 >= 60 ? '1時間' : step / 60 + '分'}` : `${step}秒`;
   $('chartTitle').textContent = max ? `${unit}ごとの回数` : 'この録音の時間の流れ';
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${unit}ごとの咳・くしゃみの回数。最も多い区間は${max}回。` });
   if (max) for (let v = tick; v <= yTop; v += tick) s.append(svg('line', { class: 'grid', x1: L, x2: W, y1: Y(v), y2: Y(v) }), svg('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v));
+  const [a0, b0] = range(R, trim);         // 数えない時間を暗くする
+  for (const [a, b] of [[0, a0], [b0, R.duration]]) if (b > a) s.append(svg('rect', { class: 'off', x: X(a), y: top, width: X(b) - X(a), height: base - top }));
   s.append(svg('line', { class: 'grid', x1: L, x2: W, y1: base + .5, y2: base + .5 }));
   const slot = iw / n, bw = Math.min(24, Math.max(2, slot - 2)), peak = bins.indexOf(max);
   hits = [];
@@ -179,6 +229,8 @@ function renderList() {
   $('tabNote').textContent = NOTES[tab];
   const all = pick(tab);
   $('acts').hidden = !all.length; $('more').hidden = all.length <= shown;
+  $('give').hidden = !!R.sample || !all.length; $('giveMore').hidden = !giving;
+  $('giveOn').textContent = giving ? '選ぶのをやめる' : '提供する音を選ぶ'; $('giveOn').setAttribute('aria-expanded', giving);
   $('list').replaceChildren(...all.slice(0, shown).map(card));
   if (!all.length) $('list').append(el('li', 'none', '該当する音はありません。'));
   $('status').replaceChildren();
@@ -191,15 +243,43 @@ function card(b) {
   play.append(svg('svg', { viewBox: '0 0 24 24' })); play.firstChild.append(svg('path', { d: PLAY }));
   play.onclick = () => { if (now === b) stopPlay(); else { queue = []; playOne(b); } };
   const only = b.coughs.every(c => c.sneezy), some = b.coughs.some(c => c.sneezy);
-  info.append(el('div', 'when', clock(b.t)), el('div', 'what', `${n}回${only ? '　くしゃみっぽい' : some ? '　くしゃみっぽい音あり' : ''}`));
+  info.append(el('div', 'when', clock(b.t)), el('div', 'what', `${n}回${only ? '　くしゃみっぽい' : some ? '　くしゃみっぽい音あり' : ''}${cut(b) ? '　数えない時間の音' : ''}`));
   const act = (text, to) => { const x = el('button', 'plain', text); x.onclick = () => { stopPlay(); undo = { b, was: b.mark, text: `${clock(b.t)}の音を${to === 'yes' ? '数えました' : '除きました'}。` }; b.mark = to; changed(); }; judge.append(x); };
   if (tab !== 'yes') act('数える', 'yes');
   if (tab !== 'no') act('違う', 'no');
-  li.append(play, info, judge, cv);
+  li.append(play, info, judge, cv, giveRow(b));
   requestAnimationFrame(() => wave(cv, b));
   return li;
 }
 function changed() { keep(); render(); }
+
+// ---------- 音の提供 ----------
+// 何もしなければ何も送らない。「この音を提供」を押した音だけが、1つずつ開発者に届く
+const doing = new Map();                  // 送っている途中の音と、うまくいかなかったときの説明
+const kind = b => { const s = b.mark ?? (b.sure ? 'yes' : 'maybe'); return s === 'no' ? 'other' : s === 'maybe' ? 'maybe' : b.coughs.every(c => c.sneezy) ? 'sneeze' : 'cough'; };
+function giveRow(b) {
+  const row = el('div', 'give'), at = doing.get(b), busy = at === 'busy';
+  row.hidden = !!R.sample || !(giving || b.given);
+  const x = el('button', 'plain', b.given ? '取り消す' : 'この音を提供');
+  x.disabled = busy; x.setAttribute('aria-label', `${clock(b.t)}の音${b.given ? 'の提供を取り消す' : 'を提供'}`);
+  x.onclick = async () => {
+    doing.set(b, 'busy'); refresh(b);
+    try {
+      if (b.given) { await takeBack(b.given); delete b.given; }
+      else b.given = await offer(await mp3(b.pcm.slice(0, 45 * SR)), { kind: kind(b), checked: b.mark ? 1 : 0, score: b.score.toFixed(3) });
+      doing.delete(b);
+    } catch (e) { console.warn(e); doing.set(b, e.say ?? '送れませんでした。電波のよいところで、もう一度押してください。'); }
+    if (R?.bouts.includes(b)) { keep(); refresh(b); }
+  };
+  row.append(x, el('span', '', busy ? (b.given ? '取り消しています…' : '送っています…') : at ?? (b.given ? '提供しました。ありがとうございます。' : '')));
+  row.lastChild.setAttribute('role', 'status');
+  return row;
+}
+function refresh(b) {
+  const old = b.li?.querySelector('.give'); if (!old) return;
+  const row = giveRow(b), held = old.contains(document.activeElement); old.replaceWith(row); if (held) row.firstChild.focus({ preventScroll: true });
+}
+$('giveOn').onclick = () => { stopPlay(); giving = !giving; renderList(); };
 function wave(cv, b) {
   const w = cv.clientWidth, h = 48, r = devicePixelRatio || 1; if (!w) return;
   cv.width = w * r; cv.height = h * r;
@@ -224,12 +304,6 @@ function join(list, gap = 0) {
   const out = new Int16Array(list.reduce((a, b) => a + b.pcm.length + gap, 0));
   let p = 0; for (const b of list) { const g = level(b); for (const s of b.pcm) out[p++] = s * g; p += gap; }
   return out;
-}
-function wav(pcm) {
-  const h = new DataView(new ArrayBuffer(44)), n = pcm.length * 2, put = (p, s) => [...s].forEach((c, i) => h.setUint8(p + i, c.charCodeAt(0)));
-  put(0, 'RIFF'); h.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
-  h.setUint32(24, SR, true); h.setUint32(28, SR * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); put(36, 'data'); h.setUint32(40, n, true);
-  return new Blob([h, pcm], { type: 'audio/wav' });
 }
 const mp3 = pcm => new Promise((ok, no) => {
   const w = new Worker(new URL('mp3.js', import.meta.url), { type: 'module' });
@@ -277,27 +351,34 @@ const store = (mode, f) => line = line.catch(() => {}).then(async () => {
   const d = await db();
   try { return await new Promise((ok, no) => { const t = d.transaction('s', mode), q = f(t.objectStore('s')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); }
 });
-const keep = () => { const copy = { ...R, bouts: R.bouts.map(({ li, ...b }) => b) }; store('readwrite', s => s.put(copy, 'last')).catch(() => {}); };  // 保存できなくても表示は続ける
+const keep = () => { remember(); const copy = { ...R, bouts: R.bouts.map(({ li, ...b }) => b) }; store('readwrite', s => s.put(copy, 'last')).catch(() => {}); };  // 保存できなくても表示は続ける
 
 // ---------- 操作 ----------
-const take = f => f && analyze(f, f.name);
+const take = f => f && analyze(f);
 $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
 $('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
 $('drop').ondragleave = () => $('drop').classList.remove('over');
 $('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); take(e.dataTransfer.files[0]); };
-$('sample').onclick = async () => {
-  try { const r = await fetch(new URL('sample.mp3', import.meta.url)); if (!r.ok) throw new Error('サンプルを読み込めませんでした。'); await analyze(new File([await r.blob()], 'サンプル'), 'サンプル'); }
+async function runSample() {
+  try { const r = await fetch(new URL('sample.mp3', import.meta.url)); if (!r.ok) throw new Error('サンプルを読み込めませんでした。'); await analyze(new File([await r.blob()], 'サンプル'), true); }
   catch (e) { $('error').textContent = e.message; $('error').hidden = false; }
-};
+}
+$('sample').onclick = runSample;
 $('cancel').onclick = () => { if (run) { run.stop = true; run.workers.forEach(w => w.end()); } show(R ? 'result' : 'home'); };
 $('again').onclick = () => show('home');
 $('erase').onclick = async () => {
-  try { await store('readwrite', s => s.delete('last')); } catch { return $('status').textContent = '消せませんでした。もう一度押してください。'; }
-  R = null; undo = null; show('home'); $('note').textContent = '結果を端末から消しました。';
+  const { id } = R;
+  try { await store('readwrite', s => { s.delete('night:' + id); return s.delete('last'); }); } catch { return $('status').textContent = '消せませんでした。もう一度押してください。'; }
+  nights = nights.filter(n => n.id !== id); R = null; undo = null; show('home'); $('note').textContent = '結果を端末から消しました。推移からも除いています。';
 };
 $('back').onclick = () => show('result');
 $('more').onclick = () => { shown += 40; renderList(); };
+$('name').onclick = () => { named = !named; render(); };
+for (const k of ['head', 'tail']) $(k).onchange = () => { trim[k] = +$(k).value; try { localStorage.setItem('yoru-seki-trim', JSON.stringify(trim)); } catch {} stopPlay(); undo = null; render(); };
 $('start').onchange = e => { R.start = e.target.value ? new Date(e.target.value).getTime() : null; R.startFrom = 'user'; changed(); };
 
+const saved = await store('readonly', s => s.getAll(IDBKeyRange.bound('night:', 'night;'))).catch(() => []);
+nights = [...saved.filter(n => !nights.some(m => m.id === n.id)), ...nights];
 const last = await store('readonly', s => s.get('last')).catch(() => null);
-if (last && !run && !R) { R = last; render(); show('result'); }
+if (last && !run && !R) { R = last; R.id ??= `${R.start}-${Math.round(R.duration)}`; render(); show('result'); }
+else if (!run && !R) show('home');
