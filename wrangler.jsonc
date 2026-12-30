@@ -7,12 +7,12 @@
   "build": { "command": "sh setup.sh" },
   // 画面とプログラム。public/ の中身をそのまま配信する
   "assets": { "directory": "./public" },
-  // 取りやめた「音の提供」の保存場所。新しくは何も受け取らない
+  // 取りやめた「音の提供」の保存場所を消す。消し終わったら、ここから下は不要になる
   "main": "server/index.js",
-  "durable_objects": { "bindings": [{ "name": "CLIPS", "class_name": "Clips" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clips"] }],
-  // だれが送ったかを残さないため、アクセスの記録（ログ）は取らない
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Clips"] },
+    { "tag": "v2", "deleted_classes": ["Clips"] }
+  ],
   "observability": { "enabled": false },
-  // main 以外のブランチは、本番とは別のURL・別の保存場所で試せる
-  "previews": { "durable_objects": { "bindings": [{ "name": "CLIPS", "class_name": "Clips" }] } }
+  "previews": {}
 }
