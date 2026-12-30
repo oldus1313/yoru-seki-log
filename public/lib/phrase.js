@@ -13,7 +13,7 @@ export const phrases = text => text.split(CUT);
 
 function wrap(node) {
   const p = node.parentElement?.closest('p, .how li'); if (!p || p.id === 'src') return;
-  p.classList.add('ph');
+  p.classList.add('ph'); if (getComputedStyle(p).display === 'flex') return;   // ボタンと並ぶ短い文は、分けるとすき間ができる
   const parts = phrases(node.data); if (parts.length < 2 && !GLUE.test(node.data)) return;
   node.replaceWith(...parts.flatMap((s, i) => i ? [document.createElement('wbr'), glue(s)] : [glue(s)]));
 }

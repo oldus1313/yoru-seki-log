@@ -1,6 +1,7 @@
 // 音声の一部分を受け取り、咳の候補にAIのスコアを付けて返す。
 import { FilesetResolver, AudioClassifier } from './vendor/audio_bundle.mjs';
-import { SR, WIN, enhance, findOnsets, windowStarts, cutWindow } from './lib/detect.js';
+import { SR, WIN, PARAMS, enhance, findOnsets, windowStarts, cutWindow } from './lib/detect.js';
+import { feature } from './lib/learn.js';
 
 const url = p => new URL(p, import.meta.url).href;
 let model, labels;   // labels: { cough: 番号, sneeze: 番号, ... }
@@ -22,7 +23,7 @@ function classify(m, x, starts) {
     const r = m.classify(buf, SR);
     part.forEach((_, i) => {
       const all = new Map(r[i].classifications[0].categories.map(c => [c.index, c.score]));
-      scores.push(Object.fromEntries(names.map(([k, n]) => [k, all.get(n) ?? 0])));
+      scores.push({ ...Object.fromEntries(names.map(([k, n]) => [k, all.get(n) ?? 0])), all });
     });
   }
   return scores;
@@ -40,6 +41,7 @@ onmessage = async ({ data }) => {
     for (const o of on) {
       const w = windowStarts(o.t).map(s => by.get(s));
       for (const k of Object.keys(labels)) o[k] = w.reduce((a, q) => a + q[k], 0) / w.length;
+      if (Math.max(o.cough, o.sneeze) >= PARAMS.reviewScore) o.f = feature(Array.from({ length: 521 }, (_, n) => w.reduce((a, q) => a + (q.all.get(n) ?? 0), 0) / w.length));   // 覚えるときに使う
       o.t += base; o.end += base;
     }
     postMessage({ type: 'result', id, onsets: on, windows: starts.length });

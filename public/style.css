@@ -111,6 +111,11 @@ button:disabled { opacity: .45; cursor: default; }
 #list canvas { grid-column: 1 / -1; width: 100%; height: 48px; display: block; }
 #list .judge { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 #list .judge button { min-height: 44px; padding: 4px 14px; font-size: 14px; }
+#learn { display: grid; gap: 10px; justify-items: start; padding: 16px; border-radius: 10px; background: var(--up); font-size: 14px; }
+#learn h4 { margin: 0; font-size: 16px; }
+#learn button { min-height: 44px; padding: 0 14px; font-size: 14px; }
+#learnUndo { display: flex; gap: 12px; align-items: center; }
+#learnUndo:empty { display: none; }
 .none { padding: 22px 0; color: var(--soft); }
 .foot { display: flex; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); padding-bottom: 60px; }
 .foot p { flex: 1 0 100%; max-width: 46em; }
