@@ -1,18 +1,12 @@
 {
-  // Cloudflare Workers の設定。main が更新されると `npx wrangler deploy` で公開する。
+  // Cloudflare Workers の設定。main が更新されると `npx wrangler deploy` で public/ だけを公開する。
   // name は Cloudflare 側の Worker 名と同じにしておく。
   "name": "yoru-seki-log",
   "compatibility_date": "2026-12-01",
   // AIモデルなどはリポジトリに入れていないので、公開の直前に取得する
   "build": { "command": "sh setup.sh" },
-  // 画面とプログラム。public/ の中身をそのまま配信する
+  // 画面とプログラム。public/ の中身をそのまま配信する。音を受け取るサーバー側のプログラムはない
   "assets": { "directory": "./public" },
-  // 取りやめた「音の提供」の保存場所を消す。消し終わったら、ここから下は不要になる
-  "main": "server/index.js",
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Clips"] },
-    { "tag": "v2", "deleted_classes": ["Clips"] }
-  ],
-  "observability": { "enabled": false },
+  // main 以外のブランチは、本番とは別のURLで試せる
   "previews": {}
 }

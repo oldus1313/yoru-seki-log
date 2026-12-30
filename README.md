@@ -40,7 +40,7 @@ npm test
 ## Cloudflareで公開する
 
 `wrangler.jsonc` が設定です。Cloudflare Workers にこのリポジトリをつなぐと、`main` が更新されるたびに `npx wrangler deploy` が動き、モデルの取得から公開まで自動で行います。
-Worker名は `yoru-seki-log`、ビルドコマンドは空欄、ルートは `/` のままで動きます。公開されるのは `public/` の中だけです。`server/` は、取りやめた機能の後片付けのために残しています。
+Worker名は `yoru-seki-log`、ビルドコマンドは空欄、ルートは `/` のままで動きます。公開されるのは `public/` の中だけです。音を受け取るサーバー側のプログラムはありません。
 
 ## 仕組み
 
