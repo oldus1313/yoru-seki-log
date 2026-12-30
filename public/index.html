@@ -43,7 +43,7 @@
       <button id="back" class="plain" hidden>前の結果に戻る</button>
       <p id="note" role="status"></p>
       <p id="error" role="alert" hidden></p>
-      <p class="quiet">録音はこの端末の中だけで解析します。どこにも送信しません。ページが開かれた回数などは、Cloudflareの計測機能（Cookieなし）で数えています。</p>
+      <p class="quiet">録音はこの端末の中だけで解析します。ご自分で「この音を提供」を押した音のほかは、どこにも送信しません。ページが開かれた回数などは、Cloudflareの計測機能（Cookieなし）で数えています。</p>
     </div>
     <ol class="how">
       <li><b>ボイスメモで録る</b>枕元に置いて録音を開始。充電しながらが安心です。</li>
@@ -99,6 +99,18 @@
       <p class="quiet" id="tabNote"></p>
       <div class="acts" id="acts"><button id="playAll">続けて聞く</button><button id="save" class="plain">mp3で保存</button></div>
       <p id="status" role="status"></p>
+      <div id="give" hidden>
+        <h4>精度アップに協力する（任意）</h4>
+        <p>咳の音を少し分けてもらえると、判定の改善にとても助かります。基本は何も送らず、選んだ音だけが届きます。</p>
+        <button id="giveOn" class="plain" aria-controls="giveMore"></button>
+        <ul id="giveMore" hidden>
+          <li><b>届くもの</b>「この音を提供」を押した音（咳の前後を含む数秒ほど）と、咳・くしゃみなどの種類、AIの点数、届いた日</li>
+          <li><b>届かないもの</b>録音全体、ファイル名、録音した日時、名前</li>
+          <li><b>使い道</b>アプリの開発者が聞いて、判定の改善だけに使います。公開はしません。</li>
+          <li><b>消すとき</b>180日で自動的に消えます。次の録音を調べるか、この結果を消すまでは「取り消す」でも消せます。</li>
+          <li><b>お願い</b>話し声が入ることがあります。先に聞いて、ほかの人の声が入った音は選ばないでください。</li>
+        </ul>
+      </div>
       <ul id="list"></ul>
       <button id="more" class="plain" hidden>もっと見る</button>
     </div>

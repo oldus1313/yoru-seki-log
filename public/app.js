@@ -3,6 +3,8 @@ import { SR, PARAMS, decide, bouts } from './lib/detect.js';
 import { el, svg, pad, span } from './lib/dom.js';
 import { wakeDay, short, range, inside } from './lib/nights.js';
 import { strip, busiest, drawTrend, say } from './trend.js';
+import { wav } from './lib/sound.js';
+import { offer, takeBack } from './give.js';
 
 const $ = id => document.getElementById(id);
 const CORE = 60, EDGE = 1.6;              // 60秒ずつ解析し、つなぎ目は前後1.6秒重ねる
@@ -10,6 +12,7 @@ let run = null;                           // 解析中の作業。やめるボ�
 let R = null;                             // 表示中の結果
 let tab = 'yes', shown = 40, undo = null;
 let named = false;                        // ファイル名を見せているか。住所が入ることがあるので、開くたびに隠した状態から始める
+let giving = false;                       // 提供する音を選んでいる途中か。開くたびに「選んでいない」から始める
 let nights = [], failed = false;          // 夜ごとの記録（数字だけ）
 let trim = { head: 0, tail: 0 };          // 数えない時間（分）
 try { trim = { ...trim, ...JSON.parse(localStorage.getItem('yoru-seki-trim')) }; } catch {}
@@ -66,7 +69,7 @@ async function analyze(file, sample = false) {
       if (i % 10 === 0) progress(0.95 + 0.05 * i / list.length, `音を切り出しています　${i + 1} / ${list.length}`);
     }
     R = { id: `${src.created ?? file.lastModified}-${Math.round(src.duration)}`, name: file.name, sample, duration: src.duration, start: src.created, startFrom: src.created ? 'file' : null, bouts: list };
-    tab = 'yes'; shown = 40; undo = null; named = false; say();
+    tab = 'yes'; shown = 40; undo = null; named = giving = false; say();
     keep(); render(); show('result');
   } catch (e) {
     if (job.stop) return;
@@ -225,6 +228,8 @@ function renderList() {
   $('tabNote').textContent = NOTES[tab];
   const all = pick(tab);
   $('acts').hidden = !all.length; $('more').hidden = all.length <= shown;
+  $('give').hidden = !!R.sample || !all.length; $('giveMore').hidden = !giving;
+  $('giveOn').textContent = giving ? '選ぶのをやめる' : '提供する音を選ぶ'; $('giveOn').setAttribute('aria-expanded', giving);
   $('list').replaceChildren(...all.slice(0, shown).map(card));
   if (!all.length) $('list').append(el('li', 'none', '該当する音はありません。'));
   $('status').replaceChildren();
@@ -241,11 +246,39 @@ function card(b) {
   const act = (text, to) => { const x = el('button', 'plain', text); x.onclick = () => { stopPlay(); undo = { b, was: b.mark, text: `${clock(b.t)}の音を${to === 'yes' ? '数えました' : '除きました'}。` }; b.mark = to; changed(); }; judge.append(x); };
   if (tab !== 'yes') act('数える', 'yes');
   if (tab !== 'no') act('違う', 'no');
-  li.append(play, info, judge, cv);
+  li.append(play, info, judge, cv, giveRow(b));
   requestAnimationFrame(() => wave(cv, b));
   return li;
 }
 function changed() { keep(); render(); }
+
+// ---------- 音の提供 ----------
+// 何もしなければ何も送らない。「この音を提供」を押した音だけが、1つずつ開発者に届く
+const doing = new Map();                  // 送っている途中の音と、うまくいかなかったときの説明
+const kind = b => { const s = b.mark ?? (b.sure ? 'yes' : 'maybe'); return s === 'no' ? 'other' : s === 'maybe' ? 'maybe' : b.coughs.every(c => c.sneezy) ? 'sneeze' : 'cough'; };
+function giveRow(b) {
+  const row = el('div', 'give'), at = doing.get(b), busy = at === 'busy';
+  row.hidden = !!R.sample || !(giving || b.given);
+  const x = el('button', 'plain', b.given ? '取り消す' : 'この音を提供');
+  x.disabled = busy; x.setAttribute('aria-label', `${clock(b.t)}の音${b.given ? 'の提供を取り消す' : 'を提供'}`);
+  x.onclick = async () => {
+    doing.set(b, 'busy'); refresh(b);
+    try {
+      if (b.given) { await takeBack(b.given); delete b.given; }
+      else b.given = await offer(await mp3(b.pcm.slice(0, 45 * SR)), { kind: kind(b), checked: b.mark ? 1 : 0, score: b.score.toFixed(3) });
+      doing.delete(b);
+    } catch (e) { console.warn(e); doing.set(b, e.say ?? '送れませんでした。電波のよいところで、もう一度押してください。'); }
+    if (R?.bouts.includes(b)) { keep(); refresh(b); }
+  };
+  row.append(x, el('span', '', busy ? (b.given ? '取り消しています…' : '送っています…') : at ?? (b.given ? '提供しました。ありがとうございます。' : '')));
+  row.lastChild.setAttribute('role', 'status');
+  return row;
+}
+function refresh(b) {
+  const old = b.li?.querySelector('.give'); if (!old) return;
+  const row = giveRow(b), held = old.contains(document.activeElement); old.replaceWith(row); if (held) row.firstChild.focus({ preventScroll: true });
+}
+$('giveOn').onclick = () => { stopPlay(); giving = !giving; renderList(); };
 function wave(cv, b) {
   const w = cv.clientWidth, h = 48, r = devicePixelRatio || 1; if (!w) return;
   cv.width = w * r; cv.height = h * r;
@@ -270,12 +303,6 @@ function join(list, gap = 0) {
   const out = new Int16Array(list.reduce((a, b) => a + b.pcm.length + gap, 0));
   let p = 0; for (const b of list) { const g = level(b); for (const s of b.pcm) out[p++] = s * g; p += gap; }
   return out;
-}
-function wav(pcm) {
-  const h = new DataView(new ArrayBuffer(44)), n = pcm.length * 2, put = (p, s) => [...s].forEach((c, i) => h.setUint8(p + i, c.charCodeAt(0)));
-  put(0, 'RIFF'); h.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
-  h.setUint32(24, SR, true); h.setUint32(28, SR * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); put(36, 'data'); h.setUint32(40, n, true);
-  return new Blob([h, pcm], { type: 'audio/wav' });
 }
 const mp3 = pcm => new Promise((ok, no) => {
   const w = new Worker(new URL('mp3.js', import.meta.url), { type: 'module' });
