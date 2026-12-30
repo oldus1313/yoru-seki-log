@@ -4,8 +4,8 @@ import { el, svg, pad, span } from './lib/dom.js';
 import { wakeDay, short, range, inside } from './lib/nights.js';
 import { strip, busiest, drawTrend, say } from './trend.js';
 import { wav } from './lib/sound.js';
-import { offer, takeBack } from './give.js';
 import { tidy } from './lib/phrase.js';
+import { blend, lesson, sorter, KEEP } from './lib/learn.js';
 
 const $ = id => document.getElementById(id);
 tidy(document.querySelector('main'));
@@ -14,7 +14,7 @@ let run = null;                           // 解析中の作業。やめるボ�
 let R = null;                             // 表示中の結果
 let tab = 'yes', shown = 40, undo = null;
 let named = false;                        // ファイル名を見せているか。住所が入ることがあるので、開くたびに隠した状態から始める
-let giving = false;                       // 提供する音を選んでいる途中か。開くたびに「選んでいない」から始める
+let lessons = [];                         // 覚えたこと。録音ごとに { id, at, no, yes, own }
 let nights = [], failed = false;          // 夜ごとの記録（数字だけ）
 let trim = { head: 0, tail: 0 };          // 数えない時間（分）
 try { trim = { ...trim, ...JSON.parse(localStorage.getItem('yoru-seki-trim')) }; } catch {}
@@ -70,9 +70,10 @@ async function analyze(file, sample = false) {
       b.mark = null;
       if (i % 10 === 0) progress(0.95 + 0.05 * i / list.length, `音を切り出しています　${i + 1} / ${list.length}`);
     }
+    for (const b of list) { b.f = blend(b.coughs.map(c => c.f)); for (const c of b.coughs) delete c.f; }
     R = { id: `${src.created ?? file.lastModified}-${Math.round(src.duration)}`, name: file.name, sample, duration: src.duration, start: src.created, startFrom: src.created ? 'file' : null, bouts: list };
-    tab = 'yes'; shown = 40; undo = null; named = giving = false; say();
-    keep(); render(); show('result');
+    tab = 'yes'; shown = 40; undo = null; named = false; say(); $('learnUndo').replaceChildren();
+    recall(); sort(); keep(); render(); show('result');
   } catch (e) {
     if (job.stop) return;
     console.error(e);
@@ -100,8 +101,9 @@ function show(id) {
 
 // ---------- 数え方と書式 ----------
 const cut = b => b.mark == null && !inside(b.t, range(R, trim));     // 数えない時間に入っている音
-const state = b => b.mark ?? (cut(b) ? 'no' : b.sure ? 'yes' : 'maybe');
-const sureOf = b => b.mark === 'yes' ? b.coughs : b.coughs.filter(c => c.sure);
+const auto = b => b.learned ?? (b.sure ? 'yes' : 'maybe');           // 覚えたことがあれば、それを優先する
+const state = b => b.mark ?? (cut(b) ? 'no' : auto(b));
+const sureOf = b => (b.mark ?? b.learned) === 'yes' ? b.coughs : b.coughs.filter(c => c.sure);
 const size = b => sureOf(b).length || b.coughs.length;
 const pick = s => R.bouts.filter(b => state(b) === s);
 const clock = (t, sec = true) => {
@@ -134,12 +136,12 @@ function render() {
   const wanted = trim.head + trim.tail > 0;
   $('trimNote').textContent = !wanted ? '布団に入ってすぐの物音や、起きたあとの操作音が多いときに使います。その間の咳も数えなくなります。'
     : secs === R.duration ? 'この録音は短いので、除かずに全部を数えています。' : 'グラフの暗い部分は数えていません。その間の音は「除いた音」にあり、「数える」で戻せます。';
-  draw(); renderList(); trend();
+  draw(); renderList(); trend(); learned();
 }
 
 // ---------- 夜ごとの記録 ----------
 const LONG = 1800;                        // これより短い録音は、ひと晩の記録とみなさない
-const night = () => ({ id: R.id, start: R.start, duration: R.duration, bouts: R.bouts.filter(b => b.mark ? b.mark === 'yes' : b.sure).map(b => ({ t: b.t, kept: b.mark === 'yes', at: sureOf(b).map(c => c.t) })) });
+const night = () => ({ id: R.id, start: R.start, duration: R.duration, bouts: R.bouts.filter(b => (b.mark ?? auto(b)) === 'yes').map(b => ({ t: b.t, kept: b.mark === 'yes', at: sureOf(b).map(c => c.t) })) });
 const why = () => !R || R.sample && !R.demo || R.dropped ? '' : R.duration < LONG ? '30分より短い録音は、推移に入れていません。' : R.start == null ? '録音を始めた時刻を入れると、この録音も推移に入ります。' : '';
 function trend() {
   const on = !$('result').hidden && R;
@@ -230,8 +232,6 @@ function renderList() {
   $('tabNote').textContent = NOTES[tab];
   const all = pick(tab);
   $('acts').hidden = !all.length; $('more').hidden = all.length <= shown;
-  $('give').hidden = !!R.sample || !all.length; $('giveMore').hidden = !giving;
-  $('giveOn').textContent = giving ? '選ぶのをやめる' : '提供する音を選ぶ'; $('giveOn').setAttribute('aria-expanded', giving);
   $('list').replaceChildren(...all.slice(0, shown).map(card));
   if (!all.length) $('list').append(el('li', 'none', '該当する音はありません。'));
   $('status').replaceChildren();
@@ -244,43 +244,46 @@ function card(b) {
   play.append(svg('svg', { viewBox: '0 0 24 24' })); play.firstChild.append(svg('path', { d: PLAY }));
   play.onclick = () => { if (now === b) stopPlay(); else { queue = []; playOne(b); } };
   const only = b.coughs.every(c => c.sneezy), some = b.coughs.some(c => c.sneezy);
-  info.append(el('div', 'when', clock(b.t)), el('div', 'what', `${n}回${only ? '　くしゃみっぽい' : some ? '　くしゃみっぽい音あり' : ''}${cut(b) ? '　数えない時間の音' : ''}`));
+  info.append(el('div', 'when', clock(b.t)), el('div', 'what', `${n}回${only ? '　くしゃみっぽい' : some ? '　くしゃみっぽい音あり' : ''}${cut(b) ? '　数えない時間の音' : b.mark == null && b.learned ? `　前に「${b.learned === 'no' ? '違う' : '数える'}」とした音に似ています` : ''}`));
   const act = (text, to) => { const x = el('button', 'plain', text); x.onclick = () => { stopPlay(); undo = { b, was: b.mark, text: `${clock(b.t)}の音を${to === 'yes' ? '数えました' : '除きました'}。` }; b.mark = to; changed(); }; judge.append(x); };
   if (tab !== 'yes') act('数える', 'yes');
   if (tab !== 'no') act('違う', 'no');
-  li.append(play, info, judge, cv, giveRow(b));
+  li.append(play, info, judge, cv);
   requestAnimationFrame(() => wave(cv, b));
   return li;
 }
-function changed() { keep(); render(); }
+function changed() { $('learnUndo').replaceChildren(); teach(); keep(); render(); }
 
-// ---------- 音の提供 ----------
-// 何もしなければ何も送らない。「この音を提供」を押した音だけが、1つずつ開発者に届く
-const doing = new Map();                  // 送っている途中の音と、うまくいかなかったときの説明
-const kind = b => { const s = b.mark ?? (b.sure ? 'yes' : 'maybe'); return s === 'no' ? 'other' : s === 'maybe' ? 'maybe' : b.coughs.every(c => c.sneezy) ? 'sneeze' : 'cough'; };
-function giveRow(b) {
-  const row = el('div', 'give'), at = doing.get(b), busy = at === 'busy';
-  row.hidden = !!R.sample || !(giving || b.given);
-  const x = el('button', 'plain', b.given ? '取り消す' : 'この音を提供');
-  x.disabled = busy; x.setAttribute('aria-label', `${clock(b.t)}の音${b.given ? 'の提供を取り消す' : 'を提供'}`);
-  x.onclick = async () => {
-    doing.set(b, 'busy'); refresh(b);
-    try {
-      if (b.given) { await takeBack(b.given); delete b.given; }
-      else b.given = await offer(await mp3(b.pcm.slice(0, 45 * SR)), { kind: kind(b), checked: b.mark ? 1 : 0, score: b.score.toFixed(3) });
-      doing.delete(b);
-    } catch (e) { console.warn(e); doing.set(b, e.say ?? '送れませんでした。電波のよいところで、もう一度押してください。'); }
-    if (R?.bouts.includes(b)) { keep(); refresh(b); }
-  };
-  row.append(x, el('span', '', busy ? (b.given ? '取り消しています…' : '送っています…') : at ?? (b.given ? '提供しました。ありがとうございます。' : '')));
-  row.lastChild.setAttribute('role', 'status');
-  return row;
+// ---------- 使うほど合っていく ----------
+const teach = () => {                     // この録音で直したことを覚え直す
+  if (R.sample) return;
+  const had = lessons.some(l => l.id === R.id), l = lesson(R.id, R.bouts.map(b => ({ t: b.t, f: b.f, mark: b.mark, counted: b.sure && state(b) === 'yes' })));
+  if (!l && !had) return;
+  lessons = lessons.filter(x => x.id !== R.id); if (l) lessons.push({ ...l, at: Date.now() });
+  const old = lessons.sort((a, b) => a.at - b.at).splice(0, Math.max(0, lessons.length - KEEP));
+  store('readwrite', s => { for (const x of old) s.delete('learn:' + x.id); return l ? s.put(lessons.at(-1), 'learn:' + R.id) : s.delete('learn:' + R.id); }).catch(() => {});
+};
+function recall() {                       // 同じ録音を調べ直したときは、前に直したとおりに戻す
+  const l = !R.sample && lessons.find(l => l.id === R.id); if (!l) return;
+  for (const k of ['no', 'yes']) for (const { t } of l[k]) { const b = R.bouts.find(b => Math.abs(b.t - t) < 0.3); if (b) b.mark = k; }
 }
-function refresh(b) {
-  const old = b.li?.querySelector('.give'); if (!old) return;
-  const row = giveRow(b), held = old.contains(document.activeElement); old.replaceWith(row); if (held) row.firstChild.focus({ preventScroll: true });
+function sort() { const f = sorter(R.sample ? [] : lessons.filter(l => l.id !== R.id)); for (const b of R.bouts) b.learned = f(b); }
+function learned() {
+  const n = k => lessons.reduce((a, l) => a + l[k].length, 0), did = R.bouts.filter(b => b.mark == null && b.learned && !cut(b)).length;
+  $('learn').hidden = !!R.sample; $('forget').hidden = !lessons.length;
+  $('learnText').textContent = R.bouts.length && !R.bouts.some(b => b.f) ? 'この結果は前の版で調べたものです。覚えさせるには、録音をもう一度調べてください。'
+    : !lessons.length ? '「違う」「数える」を押すと、この端末の中だけで覚えて、次の録音から似た音を自動で振り分けます。'
+    : `覚えた音は${n('no') + n('yes')}個です（違う ${n('no')}、数える ${n('yes')}）。${did ? `この録音では${did}個を自動で振り分けました。間違っていたら、押して直すとまた覚えます。` : '次の録音から、似た音を自動で振り分けます。'}`;
 }
-$('giveOn').onclick = () => { stopPlay(); giving = !giving; renderList(); };
+$('forget').onclick = () => {
+  const old = lessons, put = list => { lessons = list; undo = null; sort(); keep(); render(); };
+  stopPlay(); store('readwrite', s => { for (const l of old) s.delete('learn:' + l.id); return s.count(); }).then(() => {
+    put([]); const b = el('button', 'plain', '元に戻す');
+    b.onclick = () => { store('readwrite', s => { for (const l of old) s.put(l, 'learn:' + l.id); return s.count(); }).catch(() => {}); put(old); };
+    $('learnUndo').replaceChildren('覚えたことを消しました。', b);
+  }, () => { $('learnUndo').textContent = '消せませんでした。もう一度押してください。'; });
+};
+
 function wave(cv, b) {
   const w = cv.clientWidth, h = 48, r = devicePixelRatio || 1; if (!w) return;
   cv.width = w * r; cv.height = h * r;
@@ -385,7 +388,7 @@ $('erase').onclick = async () => {
     try { await store('readwrite', s => { s.delete('night:' + id); return s.delete('last'); }); } catch { return $('status').textContent = '消せませんでした。もう一度押してください。'; }
     nights = nights.filter(n => n.id !== id); R = null;
   }
-  undo = null; show('home'); $('note').textContent = demo ? '' : '結果を端末から消しました。推移からも除いています。';
+  undo = null; show('home'); $('note').textContent = demo ? '' : `結果を端末から消しました。推移からも除いています。${lessons.length ? '覚えたことは残しています。' : ''}`;
 };
 $('back').onclick = () => show('result');
 $('more').onclick = () => { shown += 40; renderList(); };
@@ -394,6 +397,7 @@ for (const k of ['head', 'tail']) $(k).onchange = () => { trim[k] = +$(k).value;
 $('start').onchange = e => { R.start = e.target.value ? new Date(e.target.value).getTime() : null; R.startFrom = 'user'; changed(); };
 
 const saved = await store('readonly', s => s.getAll(IDBKeyRange.bound('night:', 'night;'))).catch(() => []);
+lessons = [...(await store('readonly', s => s.getAll(IDBKeyRange.bound('learn:', 'learn;'))).catch(() => [])).filter(l => !lessons.some(m => m.id === l.id)), ...lessons];
 nights = [...saved.filter(n => !nights.some(m => m.id === n.id)), ...nights];
 const last = await store('readonly', s => s.get('last')).catch(() => null);
 if (last && !run && !R) { R = last; R.id ??= `${R.start}-${Math.round(R.duration)}`; render(); show('result'); }
