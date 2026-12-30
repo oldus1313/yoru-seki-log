@@ -7,7 +7,7 @@
   "build": { "command": "sh setup.sh" },
   // 画面とプログラム。public/ の中身をそのまま配信する
   "assets": { "directory": "./public" },
-  // 「この音を提供」で届いた音の受け取りと保存（/api/clips だけ）
+  // 取りやめた「音の提供」の保存場所。新しくは何も受け取らない
   "main": "server/index.js",
   "durable_objects": { "bindings": [{ "name": "CLIPS", "class_name": "Clips" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clips"] }],

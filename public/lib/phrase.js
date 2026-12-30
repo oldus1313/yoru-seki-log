@@ -12,7 +12,7 @@ const glue = s => s.split(GLUE).join('\u2060');
 export const phrases = text => text.split(CUT);
 
 function wrap(node) {
-  const p = node.parentElement?.closest('p, .how li, #giveMore li'); if (!p || p.id === 'src') return;
+  const p = node.parentElement?.closest('p, .how li'); if (!p || p.id === 'src') return;
   p.classList.add('ph');
   const parts = phrases(node.data); if (parts.length < 2 && !GLUE.test(node.data)) return;
   node.replaceWith(...parts.flatMap((s, i) => i ? [document.createElement('wbr'), glue(s)] : [glue(s)]));
