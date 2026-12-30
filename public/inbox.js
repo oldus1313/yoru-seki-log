@@ -2,10 +2,12 @@
 import { SR } from './lib/detect.js';
 import { el, svg } from './lib/dom.js';
 import { wav } from './lib/sound.js';
+import { tidy } from './lib/phrase.js';
 
 const $ = id => document.getElementById(id), API = new URL('api/clips', import.meta.url).href;
 const KIND = { cough: '咳', sneeze: 'くしゃみ', maybe: '要確認の音', other: '咳ではない音' };
 const PLAY = 'M6 3v18l15-9z', STOP = 'M5 5h14v14H5z';
+tidy(document.querySelector('main'));
 let key = '', clips = [], shown = 50, now = null;
 const ready = new Map();                  // 取り出した音。2回目からはすぐ鳴らす
 

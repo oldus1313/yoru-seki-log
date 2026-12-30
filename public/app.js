@@ -5,8 +5,10 @@ import { wakeDay, short, range, inside } from './lib/nights.js';
 import { strip, busiest, drawTrend, say } from './trend.js';
 import { wav } from './lib/sound.js';
 import { offer, takeBack } from './give.js';
+import { tidy } from './lib/phrase.js';
 
 const $ = id => document.getElementById(id);
+tidy(document.querySelector('main'));
 const CORE = 60, EDGE = 1.6;              // 60秒ずつ解析し、つなぎ目は前後1.6秒重ねる
 let run = null;                           // 解析中の作業。やめるボタンで stop が立つ
 let R = null;                             // 表示中の結果
